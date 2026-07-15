@@ -1,10 +1,26 @@
 import os
+import sys
 from pathlib import Path
+import logging
+
+logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
+
+def load_env(key, default=None):
+    try:
+        return os.environ[key]
+    except KeyError:
+        if default:
+            logging.info(f"{key} not specified, defaulting to: {default}")
+            return default
+        sys.exit(f"{key} not specified, exiting")
 
 # Load iLO configuration from container environment variables
-ILO_HOST = os.environ["ILO_HOST"]
-ILO_USER = os.environ["ILO_USER"]
-ILO_PASS = os.environ["ILO_PASS"]
+ILO_HOST = load_env("ILO_HOST")
+ILO_USER = load_env("ILO_USER")
+ILO_PASS = load_env("ILO_PASS")
+
+# Default fallback configuration instead of always auto
+DEFAULT_MODE = load_env("DEFAULT_MODE", "auto")
 
 # CONFIGURE FOLDERS
 __current_dir = Path(__file__)

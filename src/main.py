@@ -15,12 +15,13 @@ logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(
 
 # Shared states for fans and temperatures
 manual_default = {v["name"]:config.MANUAL_DEFAULT_SPEED for v in config.FANS if v["enabled"]}
+speed_default = config.DEFAULT_MODE
 ilo_state = {
     "fans": {},
     "temperatures": {},
     "last_updated": None,
     "manual_speeds": manual_default,
-    "mode": "auto" # auto, manual, silent
+    "mode": speed_default # auto, manual, silent
 }
 
 # Auxiliary functions to manage fans, temps and modes
@@ -232,7 +233,7 @@ async def thermal_watchdog():
 # Start the FastAPI app with lifespan context manager
 @asynccontextmanager
 async def lifespan(app: FastAPI):
-    await change_mode("auto")  # Ensure we start in auto mode
+    await change_mode(config.DEFAULT_MODE)  # Start using the default mode
     poll_task = asyncio.create_task(poll_ilo_data())
     watchdog_task = asyncio.create_task(thermal_watchdog())
     yield  # App is running
