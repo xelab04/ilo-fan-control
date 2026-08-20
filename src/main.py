@@ -252,7 +252,7 @@ app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
 # Serving home page
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse("index.html", {"request": request, "ilo_host": config.ILO_HOST})
+    return templates.TemplateResponse(request, "index.html", {"ilo_host": config.ILO_HOST})
 
 # Serving partials for HTMX
 @app.get("/temps", response_class=HTMLResponse)
@@ -260,14 +260,14 @@ async def temps(request: Request):
     # Get the current temperature readings from the shared state
     temps = get_temp_readings()
 
-    return templates.TemplateResponse("partials/temps.html", {"request": request, "temps": temps})
+    return templates.TemplateResponse(request, "partials/temps.html", {"temps": temps})
 
 @app.get("/fans", response_class=HTMLResponse)
 async def fans(request: Request):
     # Get the current fan speeds from the shared state
     fans = get_fan_speeds()
 
-    return templates.TemplateResponse("partials/fans.html", {"request": request, "fans": fans})
+    return templates.TemplateResponse(request, "partials/fans.html", {"fans": fans})
 
 @app.get("/info", response_class=HTMLResponse)
 async def info(request: Request):
@@ -279,12 +279,11 @@ async def info(request: Request):
         "current_mode": state_copy["mode"],
         "last_update": last_update
     }
-    return templates.TemplateResponse("partials/mode.html", {"request": request, **info})
+    return templates.TemplateResponse(request, "partials/mode.html", {**info})
 
 @app.get("/mode-panel", response_class=HTMLResponse)
 async def mode_panel(request: Request):
-    return templates.TemplateResponse("partials/mode.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "partials/mode.html", {
         "current_mode": ilo_state["mode"],
         "manual_speeds": ilo_state.get("manual_speeds", {}),
         "last_update": ilo_state.get("last_updated", "--:--:--"),
@@ -302,8 +301,7 @@ async def manual_config(request: Request):
         for fan in config.FANS if fan["enabled"]
     ]
 
-    return templates.TemplateResponse("partials/manual_config.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "partials/manual_config.html", {
         "current_mode": ilo_state["mode"],
         "fans": fans
     })
@@ -318,8 +316,7 @@ async def set_mode(request: Request, mode: str = Form(...)):
     await change_mode(mode)
 
     # Respond with the updated mode-panel partial
-    return templates.TemplateResponse("partials/mode.html", {
-        "request": request,
+    return templates.TemplateResponse(request, "partials/mode.html", {
         "current_mode": ilo_state["mode"],
         "manual_speeds": ilo_state.get("manual_speeds", {}),
         "last_update": ilo_state.get("last_updated", "--:--:--"),
