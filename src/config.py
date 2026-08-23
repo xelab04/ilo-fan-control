@@ -42,8 +42,8 @@ FANS = [
 
 TEMPERATURE_SENSORS = [
     {"name": "01-Inlet Ambient", "id": 1, "verbose-name": "Inlet", "enabled": True, "safe-max": 70},
-    {"name": "02-CPU 1", "id": 2, "verbose-name": "CPU 1", "enabled": True, "safe-max": 85},
-    {"name": "03-CPU 2", "id": 3, "verbose-name": "CPU 2", "enabled": True, "safe-max": 85},
+    {"name": "02-CPU 1", "id": 2, "verbose-name": "CPU 1", "enabled": True, "safe-max": 68, "comfortable-max": 65},
+    {"name": "03-CPU 2", "id": 3, "verbose-name": "CPU 2", "enabled": True, "safe-max": 68, "comfortable-max": 65},
     {"name": "04-P1 DIMM 1-3", "id": 4, "verbose-name": "P1 DIMM 1–3", "enabled": True, "safe-max": 85},
     {"name": "05-P1 DIMM 4-6", "id": 5, "verbose-name": "P1 DIMM 4–6", "enabled": True, "safe-max": 85},
     {"name": "06-P1 DIMM 7-9", "id": 6, "verbose-name": "P1 DIMM 7–9", "enabled": True, "safe-max": 85},
@@ -95,4 +95,5 @@ TEMPERATURE_SENSORS = [
 
 # Fan modes configuration
 SILENT_MODE_SPEED = 13 # In a range of 0-255 (0-100% speed)
+PLUSSILENT_MODE_SPEED = 26
 MANUAL_DEFAULT_SPEED = 18 # In a range of 0-255 (0-100% speed)

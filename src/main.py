@@ -27,10 +27,10 @@ ilo_state = {
 # Auxiliary functions to manage fans, temps and modes
 async def ilo_ssh_command(command: str) -> str:
     """ Execute a command via SSH on the iLO server.
-    
+
     Args:
         command (str): The command to execute on the iLO server.
-        
+
     Returns:
         str: The output of the command if successful.
         logging.error: If the SSH command fails.
@@ -50,7 +50,7 @@ async def ilo_ssh_command(command: str) -> str:
     except Exception as e:
         logging.error(f"SSH command failed: {e}")
         return f"Error: {e}"
-    
+
 async def change_mode(mode: str):
     """ Change the fan mode to auto, manual, or silent.
 
@@ -63,8 +63,8 @@ async def change_mode(mode: str):
     """
 
     # Validate the mode
-    if mode not in {"auto", "silent", "manual"}:
-        return logging.error(f"Invalid mode: {mode}. Expected one of 'auto', 'silent', or 'manual'.")
+    if mode not in {"auto", "silent", "manual", "plussilent"}:
+        return logging.error(f"Invalid mode: {mode}. Expected one of 'auto', 'silent', 'plussilent' or 'manual'.")
 
     if mode == "silent":
         # Change all fans to silent speed
@@ -75,6 +75,15 @@ async def change_mode(mode: str):
 
         # Set the mode to silent
         ilo_state["mode"] = "silent"
+    elif mode == "plussilent":
+        # Change all fans to silent speed
+        for fan in config.FANS:
+            if fan["enabled"]:
+                await ilo_ssh_command(f"fan p {fan['id']} lock {config.PLUSSILENT_MODE_SPEED}")
+                ilo_state["manual_speeds"][fan["name"]] = config.PLUSSILENT_MODE_SPEED
+
+        # Set the mode to silent
+        ilo_state["mode"] = "plussilent"
     elif mode == "manual":
         # Lock fans to manual speeds
         for fan in config.FANS:
@@ -88,7 +97,7 @@ async def change_mode(mode: str):
         for fan in config.FANS:
             if fan["enabled"]:
                 await ilo_ssh_command(f"fan p {fan['id']} unlock")
-        
+
         # Set the mode to auto
         ilo_state["mode"] = "auto"
 
@@ -97,7 +106,7 @@ async def set_manual_speed(fan_id: int, speed: int):
     Args:
         fan_id (int): The ID of the fan to set the speed for.
         speed (int): The desired speed as a % (0-100).
-    
+
     Returns:
         None: If the operation is successful.
         logging.warning: If the mode is not manual.
@@ -105,7 +114,7 @@ async def set_manual_speed(fan_id: int, speed: int):
 
     # Check if the mode is manual
     if ilo_state["mode"] != "manual":
-        return logging.warning(f"Cannot set manual speed when not in manual mode. Expected mode: manual, but got: {ilo_state['mode']}") 
+        return logging.warning(f"Cannot set manual speed when not in manual mode. Expected mode: manual, but got: {ilo_state['mode']}")
 
     # Check if the speed is within valid range
     if not (0 <= speed <= 100):
@@ -115,7 +124,7 @@ async def set_manual_speed(fan_id: int, speed: int):
     fan = next((f for f in config.FANS if f["id"] == fan_id and f["enabled"]), None)
     if not fan:
         return logging.error(f"Invalid fan ID: {fan_id}")
-    
+
     # Convert percentage to 0-255 range
     pwm_value = math.ceil((speed / 100) * 255)
 
@@ -127,7 +136,7 @@ def get_fan_speeds() -> list:
     """
     Get the current fan speeds from the shared state and format them for display.
     iLO by default returns fan speeds in % (0-100).
-    
+
     Returns:
         list: A list of dictionaries containing fan names and their current speeds.
     """
@@ -148,7 +157,7 @@ def get_temp_readings() -> list:
 
     This function aggregates memory temperatures (DIMM) into a single "Memory" reading.
     It filters out DIMM temperatures from the main temperature readings and calculates the average for memory.
-    
+
     Returns:
         list: A list of dictionaries containing temperature names, values, and safe max limits.
     """
@@ -156,18 +165,18 @@ def get_temp_readings() -> list:
     # Make a copy of the current temperatures from the shared state
     temps_state = ilo_state["temperatures"].copy()
     temps_config = config.TEMPERATURE_SENSORS.copy()
-    
+
     # Aggregate memory temperatures
     mem_values = [int(v) for k, v in temps_state.items() if "DIMM" in k]
     mem_temp = round(sum(mem_values) / len(mem_values), 1) if mem_values else None
 
     # Build temperature readings list
     temp_readings = [{"verbose-name":temp["verbose-name"], "value":int(temps_state[temp["name"]]), "safe-max": temp["safe-max"]} for temp in temps_config if temp["enabled"] and "DIMM" not in temp["name"]]
-    
+
     # Add aggregated memory temperature if available
     if mem_temp is not None:
         temp_readings.append({"verbose-name": "Memory", "value": mem_temp, "safe-max": 85})
-    
+
     # Sort the readings by verbose name, for consistent display
     temp_readings.sort(key=lambda x: x["verbose-name"])  # Sort by verbose name
 
@@ -201,7 +210,7 @@ async def poll_ilo_data():
             logging.error(f"HTTP request error: {e}")
         except Exception as e:
             logging.exception(f"Unexpected error during iLO polling: {e}")
-        
+
         # Wait for the next poll interval
         await asyncio.sleep(config.POLL_INTERVAL)
 
@@ -209,7 +218,7 @@ async def thermal_watchdog():
     while True:
         try:
             # Check thermals if in manual or silent mode
-            if ilo_state["mode"] in {"manual", "silent"}:
+            if ilo_state["mode"] in {"manual", "silent", "plussilent"}:
                 temps_state = ilo_state["temperatures"].copy()
 
                 # Log the hottest sensor
@@ -217,8 +226,19 @@ async def thermal_watchdog():
                 logging.info(f"[WATCHDOG] Hottest sensor: {hottest[0]} = {hottest[1]}°C")
 
                 for sensor in config.TEMPERATURE_SENSORS:
-                    safe_max = sensor["safe-max"]
+                    safe_max: int = sensor["safe-max"]
+                    try:
+                        comfortable_max = sensor["comfortable-max"]
+                    except KeyError:
+                        comfortable_max = safe_max - 1
                     value = temps_state.get(sensor["name"])
+
+                    # If there is a reading exceeding the comfortable max, and it's in silent mode, promote to plussilent
+                    # Do not do this on manual, obviously, since manual can be higher than plussilent
+                    if value is not None and value >= comfortable_max and ilo_state["mode"] == "silent":
+                        logging.warning(
+                            f"[WATCHDOG] {sensor['verbose-name']} at {value}°C exceeds safe-max ({safe_max}°C). Forcing auto mode.")
+                        await change_mode("plussilent")
 
                     # If there is a reading and it exceeds the safe max, switch to auto mode
                     if value is not None and value >= safe_max:
@@ -227,7 +247,7 @@ async def thermal_watchdog():
                         await change_mode("auto")
         except Exception as e:
             logging.exception(f"[WATCHDOG] Unexpected error: {e}")
-        
+
         await asyncio.sleep(config.POLL_INTERVAL)
 
 # Start the FastAPI app with lifespan context manager
@@ -310,7 +330,7 @@ async def manual_config(request: Request):
 @app.post("/mode", response_class=HTMLResponse)
 async def set_mode(request: Request, mode: str = Form(...)):
     # Check if the mode is valid
-    if mode not in {"auto", "silent", "manual"}:
+    if mode not in {"auto", "silent", "plussilent", "manual"}:
         return HTMLResponse("Invalid mode", status_code=400)
 
     await change_mode(mode)
@@ -328,12 +348,12 @@ async def manual_fan(request: Request, fan_id: int = Form(...), value: int = For
     # Check if current mode is manual
     if ilo_state["mode"] != "manual":
         return HTMLResponse("Cannot set fan speed when not in manual mode.", status_code=400)
-    
+
     # Check if fan_id is valid and enabled
     fan_config = next((f for f in config.FANS if f["id"] == fan_id and f["enabled"]), None)
     if not fan_config:
         return HTMLResponse("Invalid fan ID or disabled fan.", status_code=400)
-    
+
     # Check if value is within the valid range
     if not (0 <= value <= 100):
         return HTMLResponse("Invalid speed value, must be between 0 and 100.", status_code=400)
