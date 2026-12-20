@@ -13,6 +13,8 @@ from pathlib import Path
 # Set up basic logging
 logging.basicConfig(level=logging.INFO, format='%(asctime)s - %(levelname)s - %(message)s')
 
+ILO_URL = httpx.URL(scheme="https", host=config.ILO_HOST)
+
 # Shared states for fans and temperatures
 manual_default = {v["name"]:config.MANUAL_DEFAULT_SPEED for v in config.FANS if v["enabled"]}
 speed_default = config.DEFAULT_MODE
@@ -187,7 +189,7 @@ async def poll_ilo_data():
     while True:
         try:
             async with httpx.AsyncClient(verify=False) as client:
-                response = await client.get(f"https://{config.ILO_HOST}/redfish/v1/chassis/1/Thermal/", auth=(config.ILO_USER, config.ILO_PASS))
+                response = await client.get(ILO_URL.join("/redfish/v1/chassis/1/Thermal/"), auth=(config.ILO_USER, config.ILO_PASS))
                 if response.status_code == 200:
                     logging.debug("Fetched iLO data successfully")
 
@@ -272,7 +274,7 @@ app.mount("/static", StaticFiles(directory=config.STATIC_DIR), name="static")
 # Serving home page
 @app.get("/", response_class=HTMLResponse)
 def home(request: Request):
-    return templates.TemplateResponse(request, "index.html", {"ilo_host": config.ILO_HOST})
+    return templates.TemplateResponse(request, "index.html", {"ilo_url": str(ILO_URL)})
 
 # Serving partials for HTMX
 @app.get("/temps", response_class=HTMLResponse)
