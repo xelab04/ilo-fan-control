@@ -124,13 +124,13 @@ pip install -r requirements.txt
 4. **Run the application:**
 
 ```bash
-uvicorn main:app --host 0.0.0.0 --port 8000
+uvicorn main:app --host "" --port 8000
 ```
 
 By default, the app reads the environment variables `ILO_HOST`, `ILO_USER` and `ILO_PASS` from your shell session. If you prefer not to define system-wide or user-wide environment variables, you can also run it like this:
 
 ```bash
-ILO_HOST="ilo-ip-address" ILO_USER="ilo-user" ILO_PASS="ilo-password" uvicorn main:app --host 0.0.0.0 --port 8000
+ILO_HOST="ilo-ip-address" ILO_USER="ilo-user" ILO_PASS="ilo-password" uvicorn main:app --host "" --port 8000
 ```
 
 
